@@ -108,7 +108,6 @@ The code is released under the [MIT License](LICENSE): anyone may use, copy, cha
 
 ## Credits
 
-- Training data and baseline: [LocalDoc/azerbaijani-ocr-lines](https://huggingface.co/datasets/LocalDoc/azerbaijani-ocr-lines)
-  (license field "other", no license text), LocalDoc/azerbaijani-ocr-benchmark (CC-BY-4.0) and
+- Training data and baseline: [LocalDoc/azerbaijani-ocr-lines](https://huggingface.co/datasets/LocalDoc/azerbaijani-ocr-lines), LocalDoc/azerbaijani-ocr-benchmark (CC-BY-4.0) and
   [LocalDoc/azerbaijani-ocr-crnn](https://huggingface.co/LocalDoc/azerbaijani-ocr-crnn) (CC-BY-4.0).
 - Synthetic lines: Google Fonts faces, all under the SIL Open Font License.
