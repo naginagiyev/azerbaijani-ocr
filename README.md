@@ -1,15 +1,15 @@
-# azocr: tiny, fast OCR for Azerbaijani
+# AzeOCR: tiny, fast OCR for Azerbaijani
 
-azocr reads printed Azerbaijani text (Latin script) from images. The models are tiny (**5.0 MB**, or **2.9 MB** for the lite
+AzeOCR reads printed Azerbaijani text (Latin script) from images. The models are tiny (**5.0 MB**, or **2.9 MB** for the lite
 version) and fast (**~17 ms per text line** on a single CPU thread), and they need only `numpy`, `Pillow` and `onnxruntime`.
 That means they run almost anywhere: servers, laptops, phones, a Raspberry Pi, even inside a web browser.
 
 This repository holds the code to use the models and to train them yourself.
 
-| model | parameters | file | use it for |
-|---|---|---|---|
-| **tiny2m** | 1.7M | 5.0 MB | best accuracy (main model) |
-| **tiny1m** | 1.0M | 2.9 MB | the weakest devices (lite model) |
+| model | parameters | use it for |
+|---|---|---|
+| **tiny2m** | 1.7M | best accuracy (main model) |
+| **tiny1m** | 1.0M | the weakest devices (lite model) |
 
 ## Results
 
@@ -26,21 +26,14 @@ Tested on 700 hand-checked lines from 35 books the models never saw, against
   <img alt="Size and speed: file size 5.0 MB (tiny2m), 2.9 MB (tiny1m), 32.5 MB (baseline); time per line on an x86 server 17, 10 and 197 ms; on an ARM laptop 13, 8 and 269 ms" src="docs/charts/speed-light.svg" width="100%">
 </picture>
 
-| model | file | CER | WER | diacritics CER | x86 server, 1 thread | ARM laptop, 1 thread |
-|---|---|---|---|---|---|---|
-| LocalDoc CRNN | 32.5 MB | 0.0071 | 0.0395 | 0.0158 | 197 ms | 269 ms |
-| **azocr tiny2m INT8** | **5.0 MB** | **0.0049** | **0.0284** | **0.0048** | **17 ms** | **13 ms** |
-| **azocr tiny1m INT8** | **2.9 MB** | **0.0050** | **0.0286** | **0.0064** | **10 ms** | **8 ms** |
-
-Both models make about 30% fewer character errors than the baseline (paired 95% confidence interval clearly below zero),
-tiny2m makes 3 times fewer errors on letters like ə, ş, ğ and ı, and both read a line 12 to 33 times faster. Times are for one
-typical book line. More detail: [docs/modelcard.md](docs/modelcard.md).
+The accuracy gain is not luck: comparing both models with the baseline line by line on the same 700 lines gives a 95%
+confidence interval clearly below zero. More detail: [docs/modelcard.md](docs/modelcard.md).
 
 ## Quick start
 
 1. Download the models from the [latest release](https://github.com/naginagiyev/azerbaijani-ocr/releases/latest):
    `tiny2m-int8.onnx` and `tiny2m-int8.json` (or the `tiny1m` pair). Keep each `.onnx` next to its `.json` card.
-2. Install the package (from the release wheel, or straight from this repository):
+2. Install the package (from the release wheel, or straight from this repository). In code and commands it is called `azocr`:
 
 ```
 pip install git+https://github.com/naginagiyev/azerbaijani-ocr
@@ -109,7 +102,11 @@ with reduced-range weights, which give the same results on different CPUs and on
 - Books that print a Cyrillic `к` in Latin text often come out as `K` (the most common remaining error).
 - Lines that are unreadable, very messy, or contain subscripts or superscripts were left out of the test set.
 
-## Credits and licenses
+## License
+
+The code is released under the [MIT License](LICENSE): anyone may use, copy, change, train, sell and share it without asking.
+
+## Credits
 
 - Training data and baseline: [LocalDoc/azerbaijani-ocr-lines](https://huggingface.co/datasets/LocalDoc/azerbaijani-ocr-lines)
   (license field "other", no license text), LocalDoc/azerbaijani-ocr-benchmark (CC-BY-4.0) and

@@ -1,4 +1,4 @@
-# Model card: azocr tiny2m and tiny1m
+# Model card: AzeOCR tiny2m and tiny1m
 
 **Task:** text recognition of single printed Azerbaijani (Latin script) lines. Output: text, 102 symbols (`configs/data/charset.json`).
 **Models:** Tiny-CRNN with depthwise-separable convolutions, a learned height collapse, a 1-layer bidirectional GRU and a CTC head.

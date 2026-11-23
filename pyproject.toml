@@ -4,6 +4,7 @@ version = "1.0.0"
 description = "Tiny, fast, Latin-only Azerbaijani text-line OCR (CRNN/CTC) shipped as INT8 ONNX."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
 dependencies = [
     "numpy",
     "Pillow",
