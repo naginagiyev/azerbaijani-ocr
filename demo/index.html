@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>azocr demo</title>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<style>
+  :root { --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --border: #dcdcd8; --accent: #2f6f4f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161618; --panel: #1f1f22; --text: #ececee; --muted: #9a9aa2; --border: #34343a; --accent: #6fbf94; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.note { color: var(--muted); margin: 0 0 20px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  label { color: var(--muted); }
+  select, input, button { font: inherit; }
+  button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  canvas { max-width: 100%; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+  pre { white-space: pre-wrap; word-break: break-word; font: 18px/1.6 system-ui, sans-serif; margin: 0; }
+  #status { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>azocr — Azerbaijani OCR in the browser</h1>
+  <p class="note">The model runs on this device. The image is not sent anywhere.</p>
+  <div class="panel row">
+    <label>Model <select id="model"><option value="tiny2m-int8">tiny2m (main, 5 MB)</option><option value="tiny1m-int8">tiny1m (lite, 3 MB)</option></select></label>
+    <label>Image is <select id="mode"><option value="line">one line</option><option value="page">a whole page</option></select></label>
+    <input type="file" id="file" accept="image/*">
+    <button id="read" disabled>Read</button>
+    <span id="status">Loading…</span>
+  </div>
+  <div class="panel"><canvas id="view" width="1" height="1"></canvas></div>
+  <div class="panel"><pre id="output"></pre></div>
+</main>
+<script>
+const PAD = 16;
+const MARGINS = { left: 0.05, right: 0.2 };
+let session = null, card = null, image = null;
+const $ = (id) => document.getElementById(id);
+
+async function loadModel() {
+  const name = $("model").value;
+  $("status").textContent = "Loading model…";
+  card = await (await fetch(`${name}.json`)).json();
+  session = await ort.InferenceSession.create(`${name}.onnx`, { executionProviders: ["wasm"] });
+  $("status").textContent = `Ready (${name})`;
+  $("read").disabled = !image;
+}
+
+function toGray(img) {
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+  const context = canvas.getContext("2d");
+  context.drawImage(img, 0, 0);
+  const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  const gray = new Uint8Array(canvas.width * canvas.height);
+  for (let i = 0; i < gray.length; i++) {
+    gray[i] = Math.floor((data[4 * i] * 299 + data[4 * i + 1] * 587 + data[4 * i + 2] * 114) / 1000);
+  }
+  return { gray, width: canvas.width, height: canvas.height };
+}
+
+function crop(page, [x0, y0, x1, y1]) {
+  const width = x1 - x0, height = y1 - y0, gray = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) gray.set(page.gray.subarray((y0 + y) * page.width + x0, (y0 + y) * page.width + x1), y * width);
+  return { gray, width, height };
+}
+
+function resample(source, length, outLength, stride, count) {
+  const scale = length / outLength, support = Math.max(scale, 1);
+  const result = new Float32Array(outLength * count);
+  for (let o = 0; o < outLength; o++) {
+    const center = (o + 0.5) * scale;
+    const start = Math.max(0, Math.floor(center - support)), end = Math.min(length, Math.ceil(center + support));
+    const weights = [];
+    let total = 0;
+    for (let i = start; i < end; i++) { const w = Math.max(0, 1 - Math.abs((i + 0.5 - center) / support)); weights.push(w); total += w; }
+    for (let c = 0; c < count; c++) {
+      let sum = 0;
+      for (let i = start; i < end; i++) sum += weights[i - start] * source(i, c);
+      result[o * count + c] = Math.min(255, Math.max(0, Math.round(sum / total)));
+    }
+  }
+  return result;
+}
+
+function resizeLine(line, height) {
+  const width = Math.max(8, Math.round(line.width * height / line.height));
+  if (line.height === height) return { gray: line.gray, width: line.width, height };
+  const horizontal = resample((x, y) => line.gray[y * line.width + x], line.width, width, 1, line.height);
+  const vertical = resample((y, x) => horizontal[x * line.height + y], line.height, height, 1, width);
+  const gray = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) gray[y * width + x] = vertical[y * width + x];
+  return { gray, width, height };
+}
+
+async function readLine(line) {
+  const resized = resizeLine(line, card.height);
+  const stride = card.stride;
+  const width = Math.ceil((resized.width + PAD) / stride) * stride;
+  const input = new Float32Array(card.height * width).fill(1);
+  for (let y = 0; y < card.height; y++) for (let x = 0; x < resized.width; x++) {
+    input[y * width + x] = (resized.gray[y * resized.width + x] / 255 - 0.5) / 0.5;
+  }
+  const output = await session.run({ image: new ort.Tensor("float32", input, [1, 1, card.height, width]) });
+  const logits = output[session.outputNames[0]];
+  const [, frames, classes] = logits.dims;
+  const used = Math.min(frames, Math.floor((resized.width + PAD) / stride));
+  let text = "", previous = 0;
+  for (let t = 0; t < used; t++) {
+    let best = 0;
+    for (let c = 1; c < classes; c++) if (logits.data[t * classes + c] > logits.data[t * classes + best]) best = c;
+    if (best !== 0 && best !== previous) text += card.itos[best];
+    previous = best;
+  }
+  return text;
+}
+
+function otsu(gray) {
+  const histogram = new Float64Array(256);
+  for (const value of gray) histogram[value]++;
+  let total = 0, sum = 0;
+  for (let i = 0; i < 256; i++) { total += histogram[i]; sum += i * histogram[i]; }
+  let weight = 0, mean = 0, best = 0, threshold = 0;
+  for (let i = 0; i < 256; i++) {
+    weight += histogram[i]; mean += i * histogram[i];
+    const between = (sum * weight - mean * total) ** 2 / Math.max(weight * (total - weight), 1);
+    if (between > best) { best = between; threshold = i; }
+  }
+  return threshold;
+}
+
+const GAP_MARGINS = { left: 0.05, top: 0.12, right: 0.2, bottom: 0.1 };
+const STRIP_WIDTH = 80;
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function runsOf(mask) {
+  const found = [];
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i] && (i === 0 || !mask[i - 1])) found.push([i, i + 1]);
+    else if (mask[i]) found[found.length - 1][1] = i + 1;
+  }
+  return found;
+}
+
+function mergeSmallBands(bands) {
+  const merged = bands.map((band) => [...band]);
+  if (merged.length < 2) return merged;
+  const typical = median(merged.map(([a, b]) => b - a));
+  let changed = true;
+  while (changed && merged.length > 1) {
+    changed = false;
+    for (let i = 0; i < merged.length; i++) {
+      const [start, end] = merged[i];
+      if (end - start >= typical * 0.45) continue;
+      const options = [];
+      if (i > 0) options.push([start - merged[i - 1][1], i - 1]);
+      if (i + 1 < merged.length) options.push([merged[i + 1][0] - end, i + 1]);
+      options.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      if (options[0][0] > typical) continue;
+      const low = Math.min(i, options[0][1]), high = Math.max(i, options[0][1]);
+      merged[low] = [merged[low][0], merged[high][1]];
+      merged.splice(high, 1);
+      changed = true;
+      break;
+    }
+  }
+  return merged;
+}
+
+function inkOf(page, threshold) {
+  const ink = new Uint8Array(page.gray.length);
+  for (let i = 0; i < ink.length; i++) ink[i] = page.gray[i] <= threshold ? 1 : 0;
+  return ink;
+}
+
+function stripEdges(width) {
+  const count = Math.max(1, Math.floor(width / STRIP_WIDTH));
+  return Array.from({ length: count + 1 }, (_, i) => Math.floor(i * width / count));
+}
+
+function stripRuns(ink, width, top, bottom, edges) {
+  const result = [];
+  for (let s = 0; s + 1 < edges.length; s++) {
+    const rows = [];
+    for (let y = top; y < bottom; y++) {
+      let any = 0;
+      for (let x = edges[s]; x < edges[s + 1]; x++) if (ink[y * width + x]) { any = 1; break; }
+      rows.push(any);
+    }
+    result.push(runsOf(rows).filter(([a, b]) => b - a >= 2));
+  }
+  return result;
+}
+
+function stackedCounts(ink, width, bands, edges) {
+  const found = bands.map(([top, bottom]) => stripRuns(ink, width, top, bottom, edges));
+  const heights = found.flatMap((band) => band.flatMap((strip) => strip.map(([a, b]) => b - a)));
+  if (!heights.length) return [];
+  const typical = median(heights);
+  return found.map((band) => median(band.map((strip) => strip.filter(([a, b]) => b - a >= typical * 0.5).length)));
+}
+
+function gapLines(page) {
+  const threshold = otsu(page.gray);
+  const ink = inkOf(page, threshold);
+  const minPixels = Math.max(2, Math.floor(page.width * 0.002));
+  const rows = [];
+  for (let y = 0; y < page.height; y++) {
+    let count = 0;
+    for (let x = 0; x < page.width; x++) count += ink[y * page.width + x];
+    rows.push(count >= minPixels);
+  }
+  const bands = mergeSmallBands(runsOf(rows)).filter(([a, b]) => b - a >= 6);
+  if (!bands.length) return null;
+  const heights = bands.map(([a, b]) => b - a);
+  if (Math.max(...heights) > 1.7 * median(heights)) return null;
+  if (stackedCounts(ink, page.width, bands, stripEdges(page.width)).some((count) => count > 1)) return null;
+  return bands.map(([top, bottom], index) => {
+    const height = bottom - top;
+    let left = page.width, right = 0;
+    for (let y = top; y < bottom; y++) for (let x = 0; x < page.width; x++) {
+      if (ink[y * page.width + x]) { if (x < left) left = x; if (x > right) right = x; }
+    }
+    const upper = index > 0 ? bands[index - 1][1] : 0;
+    const lower = index + 1 < bands.length ? bands[index + 1][0] : page.height;
+    const pad = (side) => Math.round(height * GAP_MARGINS[side]);
+    const box = [Math.max(0, left - pad("left")), Math.max(upper, top - pad("top")),
+                 Math.min(page.width, right + 1 + pad("right")), Math.min(lower, bottom + pad("bottom"))];
+    return { line: crop(page, box), path: [[box[0], (box[1] + box[3]) / 2], [box[2], (box[1] + box[3]) / 2]],
+             left, right, y: (top + bottom) / 2, height };
+  });
+}
+
+function evenLight(page) {
+  const size = Math.max(15, Math.floor(Math.min(page.width, page.height) / 12) | 1), pad = Math.floor(size / 2);
+  const w = page.width + 2 * pad, h = page.height + 2 * pad;
+  const integral = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(page.height - 1, Math.max(0, y - pad));
+    let row = 0;
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(page.width - 1, Math.max(0, x - pad));
+      row += page.gray[sy * page.width + sx];
+      integral[(y + 1) * (w + 1) + x + 1] = integral[y * (w + 1) + x + 1] + row;
+    }
+  }
+  const gray = new Uint8Array(page.gray.length);
+  for (let y = 0; y < page.height; y++) for (let x = 0; x < page.width; x++) {
+    const sum = integral[(y + size) * (w + 1) + x + size] - integral[y * (w + 1) + x + size]
+      - integral[(y + size) * (w + 1) + x] + integral[y * (w + 1) + x];
+    const background = Math.max(sum / (size * size), 1);
+    gray[y * page.width + x] = Math.min(255, Math.floor(page.gray[y * page.width + x] / background * 230));
+  }
+  return { gray, width: page.width, height: page.height };
+}
+
+function smoothed(values, size) {
+  const half = Math.floor(size / 2), result = new Float64Array(values.length);
+  for (let i = 0; i < values.length; i++) {
+    let sum = 0;
+    for (let k = i - half; k <= i + half; k++) if (k >= 0 && k < values.length) sum += values[k];
+    result[i] = sum / size;
+  }
+  return result;
+}
+
+function stripProfiles(ink, page, edges, size) {
+  const profiles = [];
+  for (let s = 0; s + 1 < edges.length; s++) {
+    const values = new Float64Array(page.height), span = edges[s + 1] - edges[s];
+    for (let y = 0; y < page.height; y++) {
+      let count = 0;
+      for (let x = edges[s]; x < edges[s + 1]; x++) count += ink[y * page.width + x];
+      values[y] = count / span;
+    }
+    profiles.push(smoothed(values, size));
+  }
+  return profiles;
+}
+
+function linePitch(profiles) {
+  const length = profiles[0].length, high = Math.max(10, Math.floor(length / 3));
+  const correlation = new Float64Array(high);
+  for (const profile of profiles) {
+    const mean = profile.reduce((a, b) => a + b, 0) / length;
+    for (let lag = 0; lag < high; lag++) {
+      let sum = 0;
+      for (let i = 0; i + lag < length; i++) sum += (profile[i] - mean) * (profile[i + lag] - mean);
+      correlation[lag] += sum;
+    }
+  }
+  let start = correlation.findIndex((value) => value <= 0);
+  if (start < 0) start = 4;
+  let best = start;
+  for (let lag = start; lag < high; lag++) if (correlation[lag] > correlation[best]) best = lag;
+  return best;
+}
+
+function findPeaks(profile, distance, floor) {
+  const order = [...profile.keys()].sort((a, b) => profile[b] - profile[a]);
+  const found = [];
+  for (const index of order) {
+    if (profile[index] < floor) break;
+    if (found.every((other) => Math.abs(index - other) >= distance)) found.push(index);
+  }
+  return found.sort((a, b) => a - b);
+}
+
+function percentile(values, q) {
+  const sorted = [...values].sort((a, b) => a - b), position = (sorted.length - 1) * q / 100;
+  const low = Math.floor(position), high = Math.ceil(position);
+  return sorted[low] + (sorted[high] - sorted[low]) * (position - low);
+}
+
+function stripLines(page) {
+  const gray = evenLight(page), threshold = otsu(gray.gray), ink = inkOf(gray, threshold);
+  const edges = stripEdges(page.width), xs = [];
+  for (let s = 0; s + 1 < edges.length; s++) xs.push(Math.floor((edges[s] + edges[s + 1]) / 2));
+  const pitch = linePitch(stripProfiles(ink, page, edges, 3));
+  const profiles = stripProfiles(ink, page, edges, Math.max(3, Math.floor(pitch / 4) | 1));
+  const floor = Math.max(0.02, 0.25 * percentile(profiles.flatMap((profile) => [...profile]), 98));
+  const centers = profiles.map((profile) => findPeaks(profile, Math.max(4, Math.floor(pitch * 0.6)), floor));
+  const tracks = [];
+  centers.forEach((stripCenters, strip) => {
+    const used = new Set();
+    const ordered = [...tracks].sort((a, b) => Math.max(...a.keys()) - Math.max(...b.keys()));
+    for (const track of ordered) {
+      const last = Math.max(...track.keys());
+      if (strip - last > 2) continue;
+      const options = stripCenters.filter((y) => !used.has(y) && Math.abs(y - track.get(last)) < pitch * 0.4)
+        .map((y) => [Math.abs(y - track.get(last)), y]).sort((a, b) => a[0] - b[0]);
+      if (options.length) { track.set(strip, options[0][1]); used.add(options[0][1]); }
+    }
+    for (const y of stripCenters) if (!used.has(y)) tracks.push(new Map([[strip, y]]));
+  });
+  const slopes = [];
+  for (const track of tracks) {
+    const strips = [...track.keys()].sort((a, b) => a - b);
+    for (let i = 0; i + 1 < strips.length; i++) {
+      slopes.push((track.get(strips[i + 1]) - track.get(strips[i])) / (xs[strips[i + 1]] - xs[strips[i]]));
+    }
+  }
+  const slope = slopes.length ? median(slopes) : 0;
+  const up = Math.round(pitch * 0.6), down = Math.round(pitch * 0.55), bandHeight = up + down;
+  const found = [];
+  for (const track of tracks) {
+    const strips = [...track.keys()].sort((a, b) => a - b);
+    const kx = strips.map((s) => xs[s]), ky = strips.map((s) => track.get(s));
+    const centerAt = (x) => {
+      if (x <= kx[0]) return ky[0] + slope * (x - kx[0]);
+      if (x >= kx[kx.length - 1]) return ky[ky.length - 1] + slope * (x - kx[kx.length - 1]);
+      let i = 0;
+      while (kx[i + 1] < x) i++;
+      return ky[i] + (ky[i + 1] - ky[i]) * (x - kx[i]) / (kx[i + 1] - kx[i]);
+    };
+    const band = new Uint8Array(bandHeight * page.width), path = [];
+    for (let x = 0; x < page.width; x++) {
+      const center = Math.round(centerAt(x));
+      if (x % 20 === 0) path.push([x, center]);
+      for (let r = 0; r < bandHeight; r++) {
+        const y = Math.min(page.height - 1, Math.max(0, center - up + r));
+        band[r * page.width + x] = gray.gray[y * page.width + x];
+      }
+    }
+    const coreTop = Math.floor(bandHeight * 0.25), coreBottom = Math.floor(bandHeight * 0.75), columns = [];
+    for (let x = 0; x < page.width; x++) {
+      for (let r = coreTop; r < coreBottom; r++) if (band[r * page.width + x] <= threshold) { columns.push(x); break; }
+    }
+    if (columns.length < pitch) continue;
+    const left = Math.max(0, columns[0] - Math.floor(pitch * MARGINS.left));
+    const right = Math.min(page.width, columns[columns.length - 1] + 1 + Math.floor(pitch * MARGINS.right));
+    const line = crop({ gray: band, width: page.width, height: bandHeight }, [left, 0, right, bandHeight]);
+    const midTop = Math.floor(bandHeight * 0.4), midBottom = Math.floor(bandHeight * 0.6);
+    let inkCount = 0;
+    for (let r = midTop; r < midBottom; r++) for (let x = left; x < right; x++) if (band[r * page.width + x] <= threshold) inkCount++;
+    const y = [...track.values()].reduce((a, b) => a + b, 0) / track.size;
+    found.push({ y, strength: inkCount / Math.max(1, (midBottom - midTop) * (right - left)), line,
+                 path: path.filter(([x]) => x >= left && x <= right), left: columns[0], right: columns[columns.length - 1], height: pitch });
+  }
+  found.sort((a, b) => a.y - b.y);
+  const kept = [];
+  for (const item of found) {
+    if (kept.length && item.y - kept[kept.length - 1].y < pitch * 0.6) {
+      if (item.strength > kept[kept.length - 1].strength) kept[kept.length - 1] = item;
+      continue;
+    }
+    kept.push(item);
+  }
+  return kept;
+}
+
+function grayCanvas(page, values) {
+  const canvas = document.createElement("canvas");
+  canvas.width = page.width; canvas.height = page.height;
+  const context = canvas.getContext("2d"), data = context.createImageData(page.width, page.height);
+  for (let i = 0; i < page.width * page.height; i++) {
+    const value = values ? values[i] : page.gray[i];
+    data.data[4 * i] = data.data[4 * i + 1] = data.data[4 * i + 2] = value;
+    data.data[4 * i + 3] = 255;
+  }
+  context.putImageData(data, 0, 0);
+  return canvas;
+}
+
+function rotateCanvas(source, degrees, fill, expand) {
+  const radians = degrees * Math.PI / 180, cos = Math.abs(Math.cos(radians)), sin = Math.abs(Math.sin(radians));
+  const width = expand ? Math.ceil(source.width * cos + source.height * sin) : source.width;
+  const height = expand ? Math.ceil(source.width * sin + source.height * cos) : source.height;
+  const canvas = document.createElement("canvas");
+  canvas.width = width; canvas.height = height;
+  const context = canvas.getContext("2d");
+  context.fillStyle = `rgb(${fill},${fill},${fill})`;
+  context.fillRect(0, 0, width, height);
+  context.translate(width / 2, height / 2);
+  context.rotate(-radians);
+  context.imageSmoothingEnabled = true;
+  context.drawImage(source, -source.width / 2, -source.height / 2);
+  const data = context.getImageData(0, 0, width, height).data, gray = new Uint8Array(width * height);
+  for (let i = 0; i < gray.length; i++) gray[i] = data[4 * i];
+  return { gray, width, height };
+}
+
+function pageAngle(page) {
+  const scale = Math.min(1, 800 / Math.max(page.width, page.height));
+  const small = document.createElement("canvas");
+  small.width = Math.max(1, Math.round(page.width * scale)); small.height = Math.max(1, Math.round(page.height * scale));
+  small.getContext("2d").drawImage(grayCanvas(page), 0, 0, small.width, small.height);
+  const smallData = small.getContext("2d").getImageData(0, 0, small.width, small.height).data;
+  const smallGray = new Uint8Array(small.width * small.height);
+  for (let i = 0; i < smallGray.length; i++) smallGray[i] = smallData[4 * i];
+  const threshold = otsu(smallGray);
+  const inkCanvas = grayCanvas({ width: small.width, height: small.height }, smallGray.map((v) => (v <= threshold ? 255 : 0)));
+  const sharpness = (degrees) => {
+    const rotated = rotateCanvas(inkCanvas, degrees, 0, false), rows = new Float64Array(rotated.height);
+    for (let y = 0; y < rotated.height; y++) for (let x = 0; x < rotated.width; x++) rows[y] += rotated.gray[y * rotated.width + x];
+    const mean = rows.reduce((a, b) => a + b, 0) / rows.length;
+    return rows.reduce((a, b) => a + (b - mean) ** 2, 0) / rows.length;
+  };
+  let best = 0, bestScore = -1;
+  for (let degrees = -15; degrees <= 15; degrees += 1) { const score = sharpness(degrees); if (score > bestScore) { bestScore = score; best = degrees; } }
+  let fine = best;
+  for (let degrees = best - 1; degrees <= best + 1.001; degrees += 0.1) { const score = sharpness(degrees); if (score > bestScore) { bestScore = score; fine = degrees; } }
+  return fine;
+}
+
+function straightenPage(page) {
+  const angle = pageAngle(page);
+  if (Math.abs(angle) < 0.3) return page;
+  return rotateCanvas(grayCanvas(page), angle, Math.round(median(page.gray.filter((_, i) => i % 7 === 0))), true);
+}
+
+function findLines(page) {
+  const straight = straightenPage(page);
+  return { page: straight, lines: gapLines(straight) || stripLines(straight) };
+}
+
+function paragraphStarts(lines) {
+  if (!lines.length) return [];
+  const height = median(lines.map((line) => line.height));
+  const gaps = lines.slice(1).map((line, i) => line.y - lines[i].y);
+  const usualGap = gaps.length ? median(gaps) : height;
+  const neighbours = (index, key) => lines.filter((_, i) => i !== index && Math.abs(i - index) <= 3).map((line) => line[key]);
+  const starts = [true];
+  for (let index = 1; index < lines.length; index++) {
+    const line = lines[index], previous = lines[index - 1];
+    const indented = line.left - median(neighbours(index, "left")) > height * 0.8;
+    const fullRight = Math.max(...neighbours(index - 1, "right"));
+    const column = fullRight - median(neighbours(index - 1, "left"));
+    const shortBefore = fullRight - previous.right > Math.max(height * 2, column * 0.15);
+    const wideGap = line.y - previous.y > usualGap * 1.5;
+    starts.push(indented || shortBefore || wideGap);
+  }
+  return starts;
+}
+
+function joinLines(texts, starts) {
+  const paragraphs = [];
+  texts.forEach((raw, i) => {
+    const text = raw.trim();
+    if (!text) return;
+    const last = paragraphs.length - 1;
+    if (last < 0 || (starts && starts[i])) paragraphs.push(text);
+    else if (/[A-Za-zÇƏĞIİÖŞÜçəğıöşü]-$/.test(paragraphs[last]) && /^[a-zçəğıöşü]/.test(text)) paragraphs[last] = paragraphs[last].slice(0, -1) + text;
+    else paragraphs[last] = `${paragraphs[last]} ${text}`;
+  });
+  return paragraphs.join("\n\n");
+}
+
+async function read() {
+  $("read").disabled = true;
+  const started = performance.now();
+  const page = toGray(image);
+  let text;
+  const view = $("view"), context = view.getContext("2d");
+  view.width = image.naturalWidth; view.height = image.naturalHeight;
+  context.drawImage(image, 0, 0);
+  if ($("mode").value === "page") {
+    const found = findLines(page), lines = found.lines;
+    view.width = found.page.width; view.height = found.page.height;
+    context.drawImage(grayCanvas(found.page), 0, 0);
+    context.strokeStyle = "#d33"; context.lineWidth = Math.max(1, image.naturalWidth / 400);
+    const texts = [];
+    for (const item of lines) {
+      context.beginPath();
+      item.path.forEach(([x, y], i) => (i ? context.lineTo(x, y) : context.moveTo(x, y)));
+      context.stroke();
+      texts.push(await readLine(item.line));
+    }
+    text = joinLines(texts, paragraphStarts(lines));
+    $("status").textContent = `${lines.length} lines in ${Math.round(performance.now() - started)} ms`;
+  } else {
+    text = await readLine(page);
+    $("status").textContent = `Read in ${Math.round(performance.now() - started)} ms`;
+  }
+  $("output").textContent = text;
+  $("read").disabled = false;
+}
+
+$("file").addEventListener("change", () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  image = new Image();
+  image.onload = () => { $("read").disabled = !session; };
+  image.src = URL.createObjectURL(file);
+});
+$("model").addEventListener("change", loadModel);
+$("read").addEventListener("click", read);
+loadModel().catch((error) => { $("status").textContent = `Could not load the model: ${error.message}`; });
+</script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+{
+ "version": 1,
+ "length_quantiles": [
+  3,
+  13,
+  22,
+  30,
+  36,
+  44,
+  50,
+  53,
+  55,
+  56,
+  57,
+  59,
+  60,
+  61,
+  62,
+  64,
+  66,
+  68,
+  71,
+  76,
+  110
+ ],
+ "text": {
+  "sentence_start": 0.18,
+  "word_tail": 0.3,
+  "line_hyphen": 0.25,
+  "all_caps": 0.02,
+  "list_prefix": 0.02,
+  "latin_word": 0.004,
+  "spans": {
+   "paren": 0.05,
+   "quote": 0.04,
+   "guillemet": 0.03,
+   "bracket": 0.01
+  },
+  "marks": {
+   ":": 0.03,
+   ";": 0.02
+  },
+  "tokens": {
+   "dash": 0.01,
+   "percent": 0.01,
+   "slash": 0.01,
+   "star": 0.005,
+   "plus": 0.003,
+   "equal": 0.003,
+   "ampersand": 0.003,
+   "degree": 0.003,
+   "numero": 0.004
+  }
+ },
+ "render": {
+  "supersample": 3,
+  "native_height": [
+   28,
+   50
+  ],
+  "font_fill": [
+   0.74,
+   0.98
+  ],
+  "baseline": [
+   0.7,
+   0.84
+  ],
+  "letter_gap": [
+   -0.015,
+   0.025
+  ],
+  "word_gap": [
+   0.0,
+   0.2
+  ],
+  "jitter": 0.012,
+  "pad_side": [
+   0.0,
+   0.25
+  ],
+  "leading": [
+   1.05,
+   1.5
+  ],
+  "neighbour": 0.35,
+  "bleed": 0.5,
+  "thin": 0.03,
+  "skew": 0.4
+ },
+ "degrade": {
+  "paper": [
+   245,
+   255
+  ],
+  "ink": [
+   0,
+   30
+  ],
+  "ink_faint": [
+   70,
+   165
+  ],
+  "faint": 0.06,
+  "texture": [
+   0,
+   4
+  ],
+  "tilt": 5,
+  "blur": [
+   0.0,
+   0.5
+  ],
+  "noise": [
+   0,
+   4
+  ],
+  "binarize": 0.45,
+  "jpeg": 0.35,
+  "jpeg_quality": [
+   55,
+   92
+  ],
+  "inverted": 0.004,
+  "upscale": [
+   "bilinear",
+   "bicubic",
+   "lanczos"
+  ],
+  "gray_paper": [
+   205,
+   244
+  ],
+  "gray_rate": 0.08
+ },
+ "fonts": {
+  "category": {
+   "serif": 1.0,
+   "oldstyle": 0.25,
+   "sans": 0.2,
+   "condensed": 0.08,
+   "mono": 0.1
+  },
+  "style": {
+   "normal": 1.0,
+   "italic": 0.15
+  },
+  "bold": {
+   "700": 0.35
+  },
+  "family": {
+   "tinos": 40,
+   "ptastraserif": 12,
+   "ptserif": 6,
+   "gelasio": 6,
+   "arimo": 8,
+   "notoserif": 3
+  }
+ }
+}

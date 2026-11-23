@@ -1,0 +1,45 @@
+{
+ "run_id": "base",
+ "seed": 0,
+ "height": 32,
+ "model_name": "tiny1m",
+ "sources": [
+  {
+   "pack": "real-train",
+   "weight": 0.5
+  },
+  {
+   "pack": "synth",
+   "weight": 0.5
+  }
+ ],
+ "eval": [
+  "real-val",
+  "golddev"
+ ],
+ "select": "golddev",
+ "lines_per_epoch": 400000,
+ "epochs": 20,
+ "batch_size": 128,
+ "lr": 0.001,
+ "weight_decay": 0.01,
+ "warmup_steps": 500,
+ "clip": 5,
+ "ema_decay": 0.999,
+ "workers": 3,
+ "amp": true,
+ "log_steps": 100,
+ "checkpoint_steps": 1000,
+ "max_minutes": 510,
+ "augment": {
+  "contrast": [
+   0.7,
+   1.1
+  ],
+  "brightness": 0.1,
+  "blur": 0.6,
+  "noise": 0.03,
+  "shear": 0.08,
+  "shift": 0.05
+ }
+}

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="348" viewBox="0 0 960 348" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-label="Size and speed">
+<title>Size and speed</title>
+<rect x="0.5" y="0.5" width="959" height="347" rx="12" fill="#fcfcfb" stroke="#e1e0d9"/>
+<text x="24.0" y="42.0" font-size="20" font-weight="600" fill="#0b0b0b" text-anchor="start">Size and speed</text>
+<text x="24.0" y="68.0" font-size="13" font-weight="400" fill="#52514e" text-anchor="start">One typical book line, median of 200 runs on one CPU thread. Lower is better.</text>
+<rect x="24" y="159.0" width="4" height="26" rx="2" fill="#2a78d6"/>
+<text x="38.0" y="170.0" font-size="14" font-weight="600" fill="#0b0b0b" text-anchor="start">azocr tiny2m</text>
+<text x="38.0" y="187.0" font-size="12" font-weight="400" fill="#898781" text-anchor="start">main model, INT8</text>
+<rect x="24" y="207.0" width="4" height="26" rx="2" fill="#eb6834"/>
+<text x="38.0" y="218.0" font-size="14" font-weight="600" fill="#0b0b0b" text-anchor="start">azocr tiny1m</text>
+<text x="38.0" y="235.0" font-size="12" font-weight="400" fill="#898781" text-anchor="start">lite model, INT8</text>
+<rect x="24" y="255.0" width="4" height="26" rx="2" fill="#1baf7a"/>
+<text x="38.0" y="266.0" font-size="14" font-weight="600" fill="#0b0b0b" text-anchor="start">LocalDoc CRNN</text>
+<text x="38.0" y="283.0" font-size="12" font-weight="400" fill="#898781" text-anchor="start">baseline</text>
+<text x="190.0" y="118.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="start">File size</text>
+<text x="190.0" y="136.0" font-size="12" font-weight="400" fill="#898781" text-anchor="start">MB on disk</text>
+<path d="M190.0,156V284" stroke="#c3c2b7" stroke-width="1"/>
+<path d="M190.0,163.0h20.9a4.0,4.0 0 0 1 4.0,4.0v10.0a4.0,4.0 0 0 1 -4.0,4.0h-20.9z" fill="#2a78d6"/>
+<text x="222.9" y="176.5" font-size="13" fill="#52514e" style="font-variant-numeric: tabular-nums">5.0 MB</text>
+<path d="M190.0,211.0h10.5a4.0,4.0 0 0 1 4.0,4.0v10.0a4.0,4.0 0 0 1 -4.0,4.0h-10.5z" fill="#eb6834"/>
+<text x="212.5" y="224.5" font-size="13" fill="#52514e" style="font-variant-numeric: tabular-nums">2.9 MB</text>
+<path d="M190.0,259.0h156.7a4.0,4.0 0 0 1 4.0,4.0v10.0a4.0,4.0 0 0 1 -4.0,4.0h-156.7z" fill="#1baf7a"/>
+<text x="358.7" y="272.5" font-size="13" fill="#52514e" style="font-variant-numeric: tabular-nums">32.5 MB</text>
+<text x="438.7" y="118.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="start">Time per line, x86 server</text>
+<text x="438.7" y="136.0" font-size="12" font-weight="400" fill="#898781" text-anchor="start">milliseconds, 1 CPU thread</text>
+<path d="M438.7,156V284" stroke="#c3c2b7" stroke-width="1"/>
+<path d="M438.7,163.0h9.8a4.0,4.0 0 0 1 4.0,4.0v10.0a4.0,4.0 0 0 1 -4.0,4.0h-9.8z" fill="#2a78d6"/>
+<text x="460.5" y="176.5" font-size="13" fill="#52514e" style="font-variant-numeric: tabular-nums">17 ms</text>
+<path d="M438.7,211.0h4.3a4.0,4.0 0 0 1 4.0,4.0v10.0a4.0,4.0 0 0 1 -4.0,4.0h-4.3z" fill="#eb6834"/>
+<text x="455.0" y="224.5" font-size="13" fill="#52514e" style="font-variant-numeric: tabular-nums">10 ms</text>
+<path d="M438.7,259.0h156.7a4.0,4.0 0 0 1 4.0,4.0v10.0a4.0,4.0 0 0 1 -4.0,4.0h-156.7z" fill="#1baf7a"/>
+<text x="607.3" y="272.5" font-size="13" fill="#52514e" style="font-variant-numeric: tabular-nums">197 ms</text>
+<text x="687.3" y="118.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="start">Time per line, ARM laptop</text>
+<text x="687.3" y="136.0" font-size="12" font-weight="400" fill="#898781" text-anchor="start">milliseconds, 1 CPU thread</text>
+<path d="M687.3,156V284" stroke="#c3c2b7" stroke-width="1"/>
+<path d="M687.3,163.0h4.1a4.0,4.0 0 0 1 4.0,4.0v10.0a4.0,4.0 0 0 1 -4.0,4.0h-4.1z" fill="#2a78d6"/>
+<text x="703.4" y="176.5" font-size="13" fill="#52514e" style="font-variant-numeric: tabular-nums">13 ms</text>
+<path d="M687.3,211.0h0.9a4.0,4.0 0 0 1 4.0,4.0v10.0a4.0,4.0 0 0 1 -4.0,4.0h-0.9z" fill="#eb6834"/>
+<text x="700.2" y="224.5" font-size="13" fill="#52514e" style="font-variant-numeric: tabular-nums">8 ms</text>
+<path d="M687.3,259.0h156.7a4.0,4.0 0 0 1 4.0,4.0v10.0a4.0,4.0 0 0 1 -4.0,4.0h-156.7z" fill="#1baf7a"/>
+<text x="856.0" y="272.5" font-size="13" fill="#52514e" style="font-variant-numeric: tabular-nums">269 ms</text>
+<text x="24.0" y="326.0" font-size="12" font-weight="400" fill="#898781" text-anchor="start">x86: Kaggle Xeon 2.20 GHz. ARM: Snapdragon X laptop. onnxruntime 1.31.1. Baseline file is float.</text>
+</svg>

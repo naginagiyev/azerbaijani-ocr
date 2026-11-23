@@ -1,0 +1,34 @@
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+
+# data, training runs and models (never commit)
+/data/
+/artifacts/
+/models/
+/results/
+
+# fonts (the manifest is committed)
+assets/fonts/*
+!assets/fonts/fonts.manifest.json
+
+# large binaries
+*.pt
+*.pth
+*.onnx
+*.npy
+*.npz
+*.parquet
+
+# secrets
+.env
+
+# os / editor
+.DS_Store
+Thumbs.db
+.vscode/

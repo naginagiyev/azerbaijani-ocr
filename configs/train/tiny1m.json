@@ -1,0 +1,19 @@
+{
+ "epochs": 15,
+ "max_minutes": 600,
+ "runs": [
+  {
+   "run_id": "tiny1m",
+   "model_name": "tiny1m",
+   "seed": 0,
+   "eval": ["real-val"],
+   "select": "real-val",
+   "sources": [
+    {"pack": "real-train", "weight": 0.5},
+    {"pack": "synth", "weight": 0.5}
+   ]
+  }
+ ],
+ "extra": null,
+ "add_if_best": []
+}
